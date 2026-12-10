@@ -224,6 +224,26 @@ impl VoiceSession {
         Ok(())
     }
 
+    /// Rebuilds backend/STT/TTS with a new HTTP client (network handoff) without touching the
+    /// conversation. The in-flight turn, if any, is left to fail or finish on its own.
+    pub fn refresh_components(
+        &self,
+        secrets: &dyn SecretResolver,
+        client: reqwest::Client,
+    ) -> Result<()> {
+        let profile = self.profile();
+        let backend = backend_for(&profile, secrets, client.clone())?;
+        let stt = stt_for(&profile, secrets, client.clone())?;
+        let tts = tts_for(&profile, secrets, client)?;
+        *self.inner.comps.lock().unwrap() = Arc::new(Components {
+            profile,
+            backend,
+            stt,
+            tts,
+        });
+        Ok(())
+    }
+
     /// Starts a fresh conversation on the next turn.
     pub fn new_chat(&self) {
         *self.inner.session_id.lock().unwrap() = None;

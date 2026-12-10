@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Self-hosted gateways (OpenClaw, Hermes, Ollama, Piper) usually live on a LAN or tailnet
+     without TLS, so cleartext is allowed; public APIs use HTTPS by default URL. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

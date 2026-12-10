@@ -20,7 +20,7 @@ pub struct Core {
     rt: tokio::runtime::Runtime,
     store: Arc<Store>,
     secrets: MemorySecrets,
-    client: reqwest::Client,
+    client: Mutex<reqwest::Client>,
     cfg: PipelineConfig,
     session: Mutex<Option<VoiceSession>>,
     events: Mutex<Option<Arc<EventReceiver>>>,
@@ -57,7 +57,7 @@ impl Core {
             rt,
             store: Arc::new(store),
             secrets: MemorySecrets::new(),
-            client,
+            client: Mutex::new(client),
             cfg: PipelineConfig::default(),
             session: Mutex::new(None),
             events: Mutex::new(None),
@@ -78,6 +78,10 @@ impl Core {
             Ok(result) => json!({"ok": true, "result": result}).to_string(),
             Err(e) => json!({"ok": false, "error": e.to_string()}).to_string(),
         }
+    }
+
+    fn client(&self) -> reqwest::Client {
+        self.client.lock().unwrap().clone()
     }
 
     fn session(&self) -> Result<VoiceSession> {
@@ -114,7 +118,7 @@ impl Core {
                 let running = self.session.lock().unwrap().clone();
                 if let Some(sess) = running {
                     if sess.profile().id == p.id {
-                        sess.switch_profile(p.clone(), &self.secrets, self.client.clone())?;
+                        sess.switch_profile(p.clone(), &self.secrets, self.client())?;
                     }
                 }
                 Ok(serde_json::to_value(p)?)
@@ -126,7 +130,7 @@ impl Core {
                 let running = self.session.lock().unwrap().clone();
                 if let Some(sess) = running {
                     let p = self.store.get_profile(&id)?.ok_or_else(|| Error::NotFound(id.clone()))?;
-                    sess.switch_profile(p, &self.secrets, self.client.clone())?;
+                    sess.switch_profile(p, &self.secrets, self.client())?;
                 }
                 Ok(json!(true))
             }
@@ -151,7 +155,7 @@ impl Core {
                     old.stop();
                 }
                 let (sess, rx) =
-                    VoiceSession::new(self.rt.handle().clone(), self.store.clone(), profile, &self.secrets, self.client.clone(), self.cfg.clone())?;
+                    VoiceSession::new(self.rt.handle().clone(), self.store.clone(), profile, &self.secrets, self.client(), self.cfg.clone())?;
                 *self.events.lock().unwrap() = Some(Arc::new(rx));
                 *self.session.lock().unwrap() = Some(sess);
                 self.state_json()
@@ -208,6 +212,19 @@ impl Core {
             }
             "delete_session" => Ok(json!(self.store.delete_session(&s("id")?)?)),
             "sync_sessions" => self.sync_sessions(),
+            "network_changed" => {
+                // Drop pooled connections bound to the old network.
+                let fresh = {
+                    let _g = self.rt.enter();
+                    default_client()
+                };
+                *self.client.lock().unwrap() = fresh;
+                let running = self.session.lock().unwrap().clone();
+                if let Some(sess) = running {
+                    sess.refresh_components(&self.secrets, self.client())?;
+                }
+                Ok(json!(true))
+            }
             "sync_messages" => self.sync_messages(&s("session_id")?),
             other => Err(Error::Invalid(format!("unknown cmd '{other}'"))),
         }
@@ -238,7 +255,7 @@ impl Core {
         if !profile.backend_kind.is_stateful() {
             return Ok(json!(0));
         }
-        let backend = backend_for(&profile, &self.secrets, self.client.clone())?;
+        let backend = backend_for(&profile, &self.secrets, self.client())?;
         let remote = self.rt.block_on(async {
             tokio::time::timeout(Duration::from_secs(20), backend.list_remote_sessions()).await
         });
@@ -265,7 +282,7 @@ impl Core {
         else {
             return Ok(json!(0));
         };
-        let backend = backend_for(&profile, &self.secrets, self.client.clone())?;
+        let backend = backend_for(&profile, &self.secrets, self.client())?;
         let msgs = self
             .rt
             .block_on(async {
@@ -438,5 +455,10 @@ mod tests {
         let msgs = call(&c, json!({"cmd": "messages", "session_id": sid}))["result"].clone();
         assert_eq!(msgs[0]["content"], "hello");
         assert_eq!(call(&c, json!({"cmd": "state"}))["result"]["state"], "idle");
+        assert_eq!(call(&c, json!({"cmd": "network_changed"}))["ok"], true);
+        assert_eq!(
+            call(&c, json!({"cmd": "state"}))["result"]["session_id"],
+            json!(sid)
+        );
     }
 }
