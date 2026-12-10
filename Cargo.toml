@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/voice-core"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+version = "0.1.0"
+
+[profile.release]
+lto = "thin"
+opt-level = "s"
+strip = true
