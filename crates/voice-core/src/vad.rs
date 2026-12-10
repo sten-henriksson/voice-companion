@@ -220,7 +220,7 @@ impl Endpointer {
                 utt.extend(f);
             }
         }
-        utt.extend(self.pending.drain(..));
+        utt.append(&mut self.pending);
         self.in_speech = false;
         self.speech_run = 0;
         self.silence_run = 0;

@@ -68,9 +68,8 @@ impl SecretResolver for MemorySecrets {
 /// Removes query strings from any URLs inside `s` (e.g. `?key=...`).
 pub fn redact_url_query(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
-    let mut chars = s.chars().peekable();
     let mut in_query = false;
-    while let Some(c) = chars.next() {
+    for c in s.chars() {
         if in_query {
             if c.is_whitespace() || c == ')' || c == '"' {
                 in_query = false;

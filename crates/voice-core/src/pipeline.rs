@@ -113,14 +113,14 @@ pub struct VoiceSession {
 }
 
 /// Receiving side for [`Event`]s.
-pub struct EventReceiver(mpsc::Receiver<Event>);
+pub struct EventReceiver(Mutex<mpsc::Receiver<Event>>);
 
 impl EventReceiver {
     pub fn recv_timeout(&self, t: Duration) -> Option<Event> {
-        self.0.recv_timeout(t).ok()
+        self.0.lock().unwrap().recv_timeout(t).ok()
     }
     pub fn try_recv(&self) -> Option<Event> {
-        self.0.try_recv().ok()
+        self.0.lock().unwrap().try_recv().ok()
     }
 }
 
@@ -180,7 +180,7 @@ impl VoiceSession {
             VoiceSession {
                 inner: Arc::new(inner),
             },
-            EventReceiver(rx),
+            EventReceiver(Mutex::new(rx)),
         )
     }
 
