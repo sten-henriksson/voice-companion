@@ -58,7 +58,10 @@ pub struct Message {
 }
 
 pub fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 const SCHEMA: &str = r#"
@@ -114,7 +117,9 @@ impl Store {
 
     fn init(conn: Connection) -> Result<Store> {
         conn.execute_batch(SCHEMA)?;
-        Ok(Store { conn: Mutex::new(conn) })
+        Ok(Store {
+            conn: Mutex::new(conn),
+        })
     }
 
     // ---------------------------------------------------------------- profiles
@@ -123,7 +128,11 @@ impl Store {
         p.validate()?;
         let data = serde_json::to_string(p)?;
         let c = self.conn.lock().unwrap();
-        let pos: i64 = c.query_row("SELECT COALESCE(MAX(position)+1,0) FROM profiles", [], |r| r.get(0))?;
+        let pos: i64 = c.query_row(
+            "SELECT COALESCE(MAX(position)+1,0) FROM profiles",
+            [],
+            |r| r.get(0),
+        )?;
         c.execute(
             "INSERT INTO profiles(id,name,data,position,updated_at) VALUES(?1,?2,?3,?4,?5)
              ON CONFLICT(id) DO UPDATE SET name=excluded.name, data=excluded.data, updated_at=excluded.updated_at",
@@ -134,9 +143,11 @@ impl Store {
 
     pub fn get_profile(&self, id: &str) -> Result<Option<Profile>> {
         let c = self.conn.lock().unwrap();
-        let data: Option<String> =
-            c.query_row("SELECT data FROM profiles WHERE id=?1", [id], |r| r.get(0)).optional()?;
-        data.map(|d| serde_json::from_str(&d).map_err(Error::from)).transpose()
+        let data: Option<String> = c
+            .query_row("SELECT data FROM profiles WHERE id=?1", [id], |r| r.get(0))
+            .optional()?;
+        data.map(|d| serde_json::from_str(&d).map_err(Error::from))
+            .transpose()
     }
 
     pub fn list_profiles(&self) -> Result<Vec<Profile>> {
@@ -154,7 +165,10 @@ impl Store {
     pub fn delete_profile(&self, id: &str) -> Result<bool> {
         let c = self.conn.lock().unwrap();
         let n = c.execute("DELETE FROM profiles WHERE id=?1", [id])?;
-        c.execute("DELETE FROM settings WHERE key='active_profile' AND value=?1", [id])?;
+        c.execute(
+            "DELETE FROM settings WHERE key='active_profile' AND value=?1",
+            [id],
+        )?;
         Ok(n > 0)
     }
 
@@ -185,13 +199,20 @@ impl Store {
             .conn
             .lock()
             .unwrap()
-            .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| r.get(0))
+            .query_row("SELECT value FROM settings WHERE key=?1", [key], |r| {
+                r.get(0)
+            })
             .optional()?)
     }
 
     // ---------------------------------------------------------------- sessions
 
-    pub fn create_session(&self, profile_id: &str, title: &str, remote_id: Option<&str>) -> Result<Session> {
+    pub fn create_session(
+        &self,
+        profile_id: &str,
+        title: &str,
+        remote_id: Option<&str>,
+    ) -> Result<Session> {
         let now = now_ms();
         let s = Session {
             id: uuid::Uuid::new_v4().to_string(),
@@ -209,12 +230,25 @@ impl Store {
     }
 
     /// Inserts or updates a cached server session (stateful backends). Returns the local session.
-    pub fn upsert_remote_session(&self, profile_id: &str, remote_id: &str, title: &str, updated_at: i64) -> Result<Session> {
+    pub fn upsert_remote_session(
+        &self,
+        profile_id: &str,
+        remote_id: &str,
+        title: &str,
+        updated_at: i64,
+    ) -> Result<Session> {
         if let Some(mut s) = self.find_session_by_remote(profile_id, remote_id)? {
             let c = self.conn.lock().unwrap();
-            let title = if title.is_empty() { s.title.clone() } else { title.to_string() };
+            let title = if title.is_empty() {
+                s.title.clone()
+            } else {
+                title.to_string()
+            };
             let updated = updated_at.max(s.updated_at);
-            c.execute("UPDATE sessions SET title=?2, updated_at=?3 WHERE id=?1", params![s.id, title, updated])?;
+            c.execute(
+                "UPDATE sessions SET title=?2, updated_at=?3 WHERE id=?1",
+                params![s.id, title, updated],
+            )?;
             s.title = title;
             s.updated_at = updated;
             return Ok(s);
@@ -225,12 +259,20 @@ impl Store {
                 "UPDATE sessions SET created_at=?2, updated_at=?2 WHERE id=?1",
                 params![s.id, updated_at],
             )?;
-            return Ok(Session { created_at: updated_at, updated_at, ..s });
+            return Ok(Session {
+                created_at: updated_at,
+                updated_at,
+                ..s
+            });
         }
         Ok(s)
     }
 
-    pub fn find_session_by_remote(&self, profile_id: &str, remote_id: &str) -> Result<Option<Session>> {
+    pub fn find_session_by_remote(
+        &self,
+        profile_id: &str,
+        remote_id: &str,
+    ) -> Result<Option<Session>> {
         let c = self.conn.lock().unwrap();
         Ok(c.query_row(
             "SELECT id,profile_id,remote_id,title,created_at,updated_at FROM sessions WHERE profile_id=?1 AND remote_id=?2",
@@ -241,10 +283,10 @@ impl Store {
     }
 
     pub fn set_session_remote_id(&self, session_id: &str, remote_id: &str) -> Result<()> {
-        self.conn
-            .lock()
-            .unwrap()
-            .execute("UPDATE sessions SET remote_id=?2 WHERE id=?1", params![session_id, remote_id])?;
+        self.conn.lock().unwrap().execute(
+            "UPDATE sessions SET remote_id=?2 WHERE id=?1",
+            params![session_id, remote_id],
+        )?;
         Ok(())
     }
 
@@ -269,11 +311,10 @@ impl Store {
     }
 
     pub fn rename_session(&self, id: &str, title: &str) -> Result<()> {
-        let n = self
-            .conn
-            .lock()
-            .unwrap()
-            .execute("UPDATE sessions SET title=?2 WHERE id=?1", params![id, title])?;
+        let n = self.conn.lock().unwrap().execute(
+            "UPDATE sessions SET title=?2 WHERE id=?1",
+            params![id, title],
+        )?;
         if n == 0 {
             return Err(Error::NotFound(format!("session {id}")));
         }
@@ -281,12 +322,23 @@ impl Store {
     }
 
     pub fn delete_session(&self, id: &str) -> Result<bool> {
-        Ok(self.conn.lock().unwrap().execute("DELETE FROM sessions WHERE id=?1", [id])? > 0)
+        Ok(self
+            .conn
+            .lock()
+            .unwrap()
+            .execute("DELETE FROM sessions WHERE id=?1", [id])?
+            > 0)
     }
 
     // ---------------------------------------------------------------- messages
 
-    pub fn append_message(&self, session_id: &str, role: Role, content: &str, interrupted: bool) -> Result<Message> {
+    pub fn append_message(
+        &self,
+        session_id: &str,
+        role: Role,
+        content: &str,
+        interrupted: bool,
+    ) -> Result<Message> {
         let m = Message {
             id: uuid::Uuid::new_v4().to_string(),
             session_id: session_id.to_string(),
@@ -297,7 +349,10 @@ impl Store {
         };
         let mut c = self.conn.lock().unwrap();
         let tx = c.transaction()?;
-        let n = tx.execute("UPDATE sessions SET updated_at=?2 WHERE id=?1", params![session_id, m.created_at])?;
+        let n = tx.execute(
+            "UPDATE sessions SET updated_at=?2 WHERE id=?1",
+            params![session_id, m.created_at],
+        )?;
         if n == 0 {
             return Err(Error::NotFound(format!("session {session_id}")));
         }
@@ -308,7 +363,10 @@ impl Store {
         // Auto-title an untitled session from its first user message.
         if role == Role::User {
             let title: String = content.chars().take(48).collect();
-            tx.execute("UPDATE sessions SET title=?2 WHERE id=?1 AND title=''", params![session_id, title.trim()])?;
+            tx.execute(
+                "UPDATE sessions SET title=?2 WHERE id=?1 AND title=''",
+                params![session_id, title.trim()],
+            )?;
         }
         tx.commit()?;
         Ok(m)
@@ -350,25 +408,52 @@ impl Store {
         let mut out = Vec::new();
         for row in rows {
             let (id, session_id, role, content, created_at, interrupted) = row?;
-            out.push(Message { id, session_id, role: Role::parse(&role)?, content, created_at, interrupted });
+            out.push(Message {
+                id,
+                session_id,
+                role: Role::parse(&role)?,
+                content,
+                created_at,
+                interrupted,
+            });
         }
         Ok(out)
     }
 
     pub fn search_messages(&self, profile_id: &str, needle: &str) -> Result<Vec<Message>> {
         let c = self.conn.lock().unwrap();
-        let pat = format!("%{}%", needle.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_"));
+        let pat = format!(
+            "%{}%",
+            needle
+                .replace('\\', "\\\\")
+                .replace('%', "\\%")
+                .replace('_', "\\_")
+        );
         let mut st = c.prepare(
             "SELECT m.id,m.session_id,m.role,m.content,m.created_at,m.interrupted FROM messages m
              JOIN sessions s ON s.id=m.session_id WHERE s.profile_id=?1 AND m.content LIKE ?2 ESCAPE '\\' ORDER BY m.seq",
         )?;
         let rows = st.query_map(params![profile_id, pat], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?, r.get::<_, i64>(4)?, r.get::<_, bool>(5)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, bool>(5)?,
+            ))
         })?;
         let mut out = Vec::new();
         for row in rows {
             let (id, session_id, role, content, created_at, interrupted) = row?;
-            out.push(Message { id, session_id, role: Role::parse(&role)?, content, created_at, interrupted });
+            out.push(Message {
+                id,
+                session_id,
+                role: Role::parse(&role)?,
+                content,
+                created_at,
+                interrupted,
+            });
         }
         Ok(out)
     }

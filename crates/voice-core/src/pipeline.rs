@@ -2,8 +2,8 @@
 //! driven by the [`StateMachine`] with instant barge-in.
 
 use serde::{Deserialize, Serialize};
-use std::sync::mpsc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::mpsc::unbounded_channel;
@@ -25,20 +25,40 @@ use crate::{Error, Result};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Event {
-    State { state: VoiceState, turn: u64 },
+    State {
+        state: VoiceState,
+        turn: u64,
+    },
     /// The user's recognized words.
-    Transcript { turn: u64, text: String },
+    Transcript {
+        turn: u64,
+        text: String,
+    },
     /// Raw assistant text delta (live transcript).
-    AssistantDelta { turn: u64, text: String },
+    AssistantDelta {
+        turn: u64,
+        text: String,
+    },
     /// A sentence was queued for speech.
-    Sentence { turn: u64, text: String },
+    Sentence {
+        turn: u64,
+        text: String,
+    },
     /// New audio was queued; the platform player should pull from the queue.
-    AudioReady { turn: u64 },
+    AudioReady {
+        turn: u64,
+    },
     /// Turn finished (or was interrupted by barge-in).
-    TurnComplete { turn: u64, session_id: String, interrupted: bool },
+    TurnComplete {
+        turn: u64,
+        session_id: String,
+        interrupted: bool,
+    },
     /// Barge-in: the platform must stop playback immediately.
     FlushAudio,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -53,7 +73,11 @@ pub struct PipelineConfig {
 
 impl Default for PipelineConfig {
     fn default() -> Self {
-        PipelineConfig { vad: VadConfig::default(), voice_barge_in: true, history_limit: 40 }
+        PipelineConfig {
+            vad: VadConfig::default(),
+            voice_barge_in: true,
+            history_limit: 40,
+        }
     }
 }
 
@@ -113,7 +137,9 @@ impl VoiceSession {
         let backend = backend_for(&profile, secrets, client.clone())?;
         let stt = stt_for(&profile, secrets, client.clone())?;
         let tts = tts_for(&profile, secrets, client)?;
-        Ok(Self::with_components(rt, store, profile, backend, stt, tts, cfg))
+        Ok(Self::with_components(
+            rt, store, profile, backend, stt, tts, cfg,
+        ))
     }
 
     /// Creates a session with explicit components (tests, custom providers).
@@ -127,7 +153,10 @@ impl VoiceSession {
         cfg: PipelineConfig,
     ) -> (VoiceSession, EventReceiver) {
         let (tx, rx) = mpsc::channel();
-        let session_id = profile.default_session_id.clone().filter(|id| store.get_session(id).ok().flatten().is_some());
+        let session_id = profile
+            .default_session_id
+            .clone()
+            .filter(|id| store.get_session(id).ok().flatten().is_some());
         let inner = Inner {
             store,
             endpointer: Mutex::new(Endpointer::new(cfg.vad.clone())),
@@ -136,13 +165,23 @@ impl VoiceSession {
             sm: Mutex::new(StateMachine::new()),
             queue: Arc::new(PlaybackQueue::new()),
             events: Mutex::new(tx),
-            comps: Mutex::new(Arc::new(Components { profile, backend, stt, tts })),
+            comps: Mutex::new(Arc::new(Components {
+                profile,
+                backend,
+                stt,
+                tts,
+            })),
             session_id: Mutex::new(session_id),
             turn_cancel: Mutex::new(CancellationToken::new()),
             reply_finished: Mutex::new(None),
             player_idle: AtomicBool::new(true),
         };
-        (VoiceSession { inner: Arc::new(inner) }, EventReceiver(rx))
+        (
+            VoiceSession {
+                inner: Arc::new(inner),
+            },
+            EventReceiver(rx),
+        )
     }
 
     pub fn queue(&self) -> Arc<PlaybackQueue> {
@@ -165,13 +204,23 @@ impl VoiceSession {
     }
 
     /// Switches profile (stops any running turn) and resets the current chat session.
-    pub fn switch_profile(&self, profile: Profile, secrets: &dyn SecretResolver, client: reqwest::Client) -> Result<()> {
+    pub fn switch_profile(
+        &self,
+        profile: Profile,
+        secrets: &dyn SecretResolver,
+        client: reqwest::Client,
+    ) -> Result<()> {
         let backend = backend_for(&profile, secrets, client.clone())?;
         let stt = stt_for(&profile, secrets, client.clone())?;
         let tts = tts_for(&profile, secrets, client)?;
         self.stop();
         *self.inner.session_id.lock().unwrap() = profile.default_session_id.clone();
-        *self.inner.comps.lock().unwrap() = Arc::new(Components { profile, backend, stt, tts });
+        *self.inner.comps.lock().unwrap() = Arc::new(Components {
+            profile,
+            backend,
+            stt,
+            tts,
+        });
         Ok(())
     }
 
@@ -181,7 +230,11 @@ impl VoiceSession {
     }
 
     pub fn select_session(&self, id: &str) -> Result<()> {
-        let s = self.inner.store.get_session(id)?.ok_or_else(|| Error::NotFound(format!("session {id}")))?;
+        let s = self
+            .inner
+            .store
+            .get_session(id)?
+            .ok_or_else(|| Error::NotFound(format!("session {id}")))?;
         if s.profile_id != self.profile().id {
             return Err(Error::Invalid("session belongs to another profile".into()));
         }
@@ -206,7 +259,10 @@ impl VoiceSession {
         if tr.to == VoiceState::Idle || (tr.to == VoiceState::Listening && !tr.cancel_turn) {
             self.inner.endpointer.lock().unwrap().reset();
         }
-        self.emit(Event::State { state: tr.to, turn: tr.turn });
+        self.emit(Event::State {
+            state: tr.to,
+            turn: tr.turn,
+        });
         Some(tr)
     }
 
@@ -215,7 +271,10 @@ impl VoiceSession {
         self.inner.queue.flush();
         *self.inner.reply_finished.lock().unwrap() = None;
         self.emit(Event::FlushAudio);
-        let old = std::mem::replace(&mut *self.inner.turn_cancel.lock().unwrap(), CancellationToken::new());
+        let old = std::mem::replace(
+            &mut *self.inner.turn_cancel.lock().unwrap(),
+            CancellationToken::new(),
+        );
         old.cancel();
     }
 
@@ -239,7 +298,10 @@ impl VoiceSession {
     /// Feeds captured microphone PCM (16-bit mono at `cfg.vad.sample_rate`).
     pub fn push_audio(&self, pcm: &[i16]) {
         let state = self.state();
-        let busy = matches!(state, VoiceState::Transcribing | VoiceState::Thinking | VoiceState::Speaking);
+        let busy = matches!(
+            state,
+            VoiceState::Transcribing | VoiceState::Thinking | VoiceState::Speaking
+        );
         if state == VoiceState::Idle || (busy && !self.inner.cfg.voice_barge_in) {
             return;
         }
@@ -247,7 +309,10 @@ impl VoiceSession {
         for ev in events {
             match ev {
                 VadEvent::SpeechStart => {
-                    if matches!(self.state(), VoiceState::Transcribing | VoiceState::Thinking | VoiceState::Speaking) {
+                    if matches!(
+                        self.state(),
+                        VoiceState::Transcribing | VoiceState::Thinking | VoiceState::Speaking
+                    ) {
                         self.fire(Trigger::BargeIn);
                     }
                 }
@@ -309,7 +374,9 @@ impl VoiceSession {
         let this = self.clone();
         let cancel = self.inner.turn_cancel.lock().unwrap().clone();
         let text = text.to_string();
-        self.inner.rt.spawn(async move { this.accept_transcript(text, cancel).await });
+        self.inner
+            .rt
+            .spawn(async move { this.accept_transcript(text, cancel).await });
     }
 
     /// Types a message instead of speaking it.
@@ -318,18 +385,27 @@ impl VoiceSession {
     }
 
     fn fail(&self, e: Error) {
-        self.emit(Event::Error { message: e.to_string() });
+        self.emit(Event::Error {
+            message: e.to_string(),
+        });
         self.fire(Trigger::Error);
     }
 
     async fn accept_transcript(&self, text: String, cancel: CancellationToken) {
         let text = text.trim().to_string();
-        let Some(tr) = self.fire(Trigger::Transcribed { non_empty: !text.is_empty() }) else { return };
+        let Some(tr) = self.fire(Trigger::Transcribed {
+            non_empty: !text.is_empty(),
+        }) else {
+            return;
+        };
         if text.is_empty() {
             return;
         }
         let turn = tr.turn;
-        self.emit(Event::Transcript { turn, text: text.clone() });
+        self.emit(Event::Transcript {
+            turn,
+            text: text.clone(),
+        });
         if let Err(e) = self.run_reply(turn, text, cancel).await {
             match e {
                 Error::Cancelled => {}
@@ -350,19 +426,30 @@ impl VoiceSession {
             }
         }
         let title: String = first_text.chars().take(48).collect();
-        let s = self.inner.store.create_session(&profile.id, title.trim(), None)?;
+        let s = self
+            .inner
+            .store
+            .create_session(&profile.id, title.trim(), None)?;
         *sid = Some(s.id.clone());
         Ok(s)
     }
 
-    async fn run_reply(&self, turn: u64, user_text: String, cancel: CancellationToken) -> Result<()> {
+    async fn run_reply(
+        &self,
+        turn: u64,
+        user_text: String,
+        cancel: CancellationToken,
+    ) -> Result<()> {
         let comps = self.inner.comps.lock().unwrap().clone();
         let store = self.inner.store.clone();
         let session = self.ensure_session(&comps.profile, &user_text)?;
         store.append_message(&session.id, Role::User, &user_text, false)?;
         let history = store.messages(&session.id, Some(self.inner.cfg.history_limit))?;
         let req = ChatRequest {
-            messages: history.iter().map(|m| ChatMessage::new(m.role, m.content.clone())).collect(),
+            messages: history
+                .iter()
+                .map(|m| ChatMessage::new(m.role, m.content.clone()))
+                .collect(),
             remote_session_id: session.remote_id.clone(),
         };
 
@@ -382,7 +469,12 @@ impl VoiceSession {
                     if cancel.is_cancelled() {
                         return Err(Error::Cancelled);
                     }
-                    let chunk = AudioChunk { turn, seq, text: sentence, payload };
+                    let chunk = AudioChunk {
+                        turn,
+                        seq,
+                        text: sentence,
+                        payload,
+                    };
                     if !this.inner.queue.push(generation, chunk) {
                         return Err(Error::Cancelled);
                     }
@@ -404,14 +496,23 @@ impl VoiceSession {
                 let mut full = String::new();
                 while let Some(tok) = tok_rx.recv().await {
                     full.push_str(&tok);
-                    this.emit(Event::AssistantDelta { turn, text: tok.clone() });
+                    this.emit(Event::AssistantDelta {
+                        turn,
+                        text: tok.clone(),
+                    });
                     for s in chunker.push(&tok) {
-                        this.emit(Event::Sentence { turn, text: s.clone() });
+                        this.emit(Event::Sentence {
+                            turn,
+                            text: s.clone(),
+                        });
                         let _ = sent_tx.send(s);
                     }
                 }
                 for s in chunker.finish() {
-                    this.emit(Event::Sentence { turn, text: s.clone() });
+                    this.emit(Event::Sentence {
+                        turn,
+                        text: s.clone(),
+                    });
                     let _ = sent_tx.send(s);
                 }
                 full
@@ -429,18 +530,30 @@ impl VoiceSession {
                         store.set_session_remote_id(&session.id, rid)?;
                     }
                 }
-                let text = if outcome.text.is_empty() { streamed } else { outcome.text };
+                let text = if outcome.text.is_empty() {
+                    streamed
+                } else {
+                    outcome.text
+                };
                 let tts_res = tts_task.await.unwrap_or(Err(Error::Cancelled));
                 if cancel.is_cancelled() {
                     store.append_message(&session.id, Role::Assistant, &text, true)?;
-                    self.emit(Event::TurnComplete { turn, session_id: session.id, interrupted: true });
+                    self.emit(Event::TurnComplete {
+                        turn,
+                        session_id: session.id,
+                        interrupted: true,
+                    });
                     return Err(Error::Cancelled);
                 }
                 let chunks = tts_res?;
                 store.append_message(&session.id, Role::Assistant, &text, false)?;
                 self.inner.queue.close(generation);
                 *self.inner.reply_finished.lock().unwrap() = Some(turn);
-                self.emit(Event::TurnComplete { turn, session_id: session.id, interrupted: false });
+                self.emit(Event::TurnComplete {
+                    turn,
+                    session_id: session.id,
+                    interrupted: false,
+                });
                 if chunks == 0 {
                     // Nothing to speak.
                     self.fire(Trigger::ReplyDone);
@@ -455,7 +568,11 @@ impl VoiceSession {
                     if !streamed.is_empty() {
                         store.append_message(&session.id, Role::Assistant, &streamed, true)?;
                     }
-                    self.emit(Event::TurnComplete { turn, session_id: session.id, interrupted: true });
+                    self.emit(Event::TurnComplete {
+                        turn,
+                        session_id: session.id,
+                        interrupted: true,
+                    });
                 }
                 Err(e)
             }
@@ -478,7 +595,10 @@ impl VoiceSession {
 
     fn maybe_reply_done(&self) {
         let mut finished = self.inner.reply_finished.lock().unwrap();
-        if *finished == Some(self.turn()) && self.inner.queue.is_drained() && self.inner.player_idle.load(Ordering::SeqCst) {
+        if *finished == Some(self.turn())
+            && self.inner.queue.is_drained()
+            && self.inner.player_idle.load(Ordering::SeqCst)
+        {
             *finished = None;
             drop(finished);
             self.fire(Trigger::ReplyDone);

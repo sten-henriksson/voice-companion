@@ -145,7 +145,9 @@ impl Profile {
             return Err(Error::Invalid("profile name is empty".into()));
         }
         if !(self.base_url.starts_with("http://") || self.base_url.starts_with("https://")) {
-            return Err(Error::Invalid("base_url must start with http:// or https://".into()));
+            return Err(Error::Invalid(
+                "base_url must start with http:// or https://".into(),
+            ));
         }
         Ok(())
     }

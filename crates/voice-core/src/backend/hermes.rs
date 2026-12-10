@@ -52,15 +52,28 @@ impl AgentBackend for HermesBackend {
         BackendKind::Hermes
     }
 
-    async fn stream_chat(&self, req: &ChatRequest, sink: &UnboundedSender<String>, cancel: &CancellationToken) -> Result<ChatOutcome> {
+    async fn stream_chat(
+        &self,
+        req: &ChatRequest,
+        sink: &UnboundedSender<String>,
+        cancel: &CancellationToken,
+    ) -> Result<ChatOutcome> {
         let user = last_user(&req.messages)?;
-        let model = if self.cfg.model.is_empty() { "hermes-agent" } else { &self.cfg.model };
+        let model = if self.cfg.model.is_empty() {
+            "hermes-agent"
+        } else {
+            &self.cfg.model
+        };
         let body = json!({
             "model": model,
             "stream": true,
             "messages": openai_messages(self.cfg.system_prompt.as_deref(), std::slice::from_ref(user)),
         });
-        let mut rb = self.cfg.client.post(format!("{}/v1/chat/completions", self.cfg.base_url)).json(&body);
+        let mut rb = self
+            .cfg
+            .client
+            .post(format!("{}/v1/chat/completions", self.cfg.base_url))
+            .json(&body);
         if let Some(id) = &req.remote_session_id {
             rb = rb.header(SESSION_HEADER, id);
         }
@@ -70,12 +83,26 @@ impl AgentBackend for HermesBackend {
             .and_then(|v| v.to_str().ok())
             .map(str::to_string)
             .or_else(|| req.remote_session_id.clone());
-        Ok(ChatOutcome { text, remote_session_id: sid })
+        Ok(ChatOutcome {
+            text,
+            remote_session_id: sid,
+        })
     }
 
     async fn list_remote_sessions(&self) -> Result<Vec<RemoteSession>> {
-        let v = get_json(self.auth(self.cfg.client.get(format!("{}/api/sessions?limit=100", self.cfg.base_url)))).await?;
-        let data = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
+        let v = get_json(
+            self.auth(
+                self.cfg
+                    .client
+                    .get(format!("{}/api/sessions?limit=100", self.cfg.base_url)),
+            ),
+        )
+        .await?;
+        let data = v
+            .get("data")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .unwrap_or_default();
         Ok(data
             .iter()
             .filter_map(|s| {
@@ -87,16 +114,32 @@ impl AgentBackend for HermesBackend {
                     .or_else(|| s.get("preview").and_then(|t| t.as_str()))
                     .unwrap_or("")
                     .to_string();
-                let updated = s.get("last_active").or_else(|| s.get("started_at")).map(ts_ms).unwrap_or(0);
-                Some(RemoteSession { id, title, updated_at_ms: updated })
+                let updated = s
+                    .get("last_active")
+                    .or_else(|| s.get("started_at"))
+                    .map(ts_ms)
+                    .unwrap_or(0);
+                Some(RemoteSession {
+                    id,
+                    title,
+                    updated_at_ms: updated,
+                })
             })
             .collect())
     }
 
     async fn fetch_remote_messages(&self, remote_id: &str) -> Result<Vec<(Role, String, i64)>> {
-        let url = format!("{}/api/sessions/{}/messages", self.cfg.base_url, urlencode(remote_id));
+        let url = format!(
+            "{}/api/sessions/{}/messages",
+            self.cfg.base_url,
+            urlencode(remote_id)
+        );
         let v = get_json(self.auth(self.cfg.client.get(url))).await?;
-        let data = v.get("data").and_then(|d| d.as_array()).cloned().unwrap_or_default();
+        let data = v
+            .get("data")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .unwrap_or_default();
         Ok(data
             .iter()
             .filter_map(|m| {
@@ -118,7 +161,9 @@ impl AgentBackend for HermesBackend {
 fn urlencode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (b as char).to_string()
+            }
             _ => format!("%{b:02X}"),
         })
         .collect()

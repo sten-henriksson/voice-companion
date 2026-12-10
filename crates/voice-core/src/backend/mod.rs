@@ -34,7 +34,10 @@ pub struct ChatMessage {
 
 impl ChatMessage {
     pub fn new(role: Role, content: impl Into<String>) -> Self {
-        ChatMessage { role, content: content.into() }
+        ChatMessage {
+            role,
+            content: content.into(),
+        }
     }
 }
 
@@ -67,7 +70,12 @@ pub trait AgentBackend: Send + Sync {
 
     /// Streams the reply. Each text delta is sent to `sink` as it arrives. Must return
     /// [`Error::Cancelled`] promptly once `cancel` fires (barge-in).
-    async fn stream_chat(&self, req: &ChatRequest, sink: &UnboundedSender<String>, cancel: &CancellationToken) -> Result<ChatOutcome>;
+    async fn stream_chat(
+        &self,
+        req: &ChatRequest,
+        sink: &UnboundedSender<String>,
+        cancel: &CancellationToken,
+    ) -> Result<ChatOutcome>;
 
     /// Lists server-side sessions (stateful backends only).
     async fn list_remote_sessions(&self) -> Result<Vec<RemoteSession>> {
@@ -81,7 +89,11 @@ pub trait AgentBackend: Send + Sync {
 }
 
 /// Builds the backend for a profile.
-pub fn backend_for(profile: &Profile, secrets: &dyn SecretResolver, client: reqwest::Client) -> Result<Arc<dyn AgentBackend>> {
+pub fn backend_for(
+    profile: &Profile,
+    secrets: &dyn SecretResolver,
+    client: reqwest::Client,
+) -> Result<Arc<dyn AgentBackend>> {
     let key = resolve_key(&profile.api_key_ref, secrets)?;
     let cfg = HttpConfig {
         client,
@@ -104,7 +116,10 @@ pub fn resolve_key(key_ref: &str, secrets: &dyn SecretResolver) -> Result<Option
     if key_ref.is_empty() {
         return Ok(None);
     }
-    secrets.resolve(key_ref).map(Some).ok_or_else(|| Error::MissingSecret(key_ref.to_string()))
+    secrets
+        .resolve(key_ref)
+        .map(Some)
+        .ok_or_else(|| Error::MissingSecret(key_ref.to_string()))
 }
 
 /// Settings shared by the HTTP adapters.
@@ -146,7 +161,11 @@ pub(crate) enum Step {
 
 /// Sends a request and drives its SSE response, calling `on_event` per event. Honors `cancel`.
 /// Returns the response headers.
-pub(crate) async fn run_sse<F>(rb: reqwest::RequestBuilder, cancel: &CancellationToken, mut on_event: F) -> Result<reqwest::header::HeaderMap>
+pub(crate) async fn run_sse<F>(
+    rb: reqwest::RequestBuilder,
+    cancel: &CancellationToken,
+    mut on_event: F,
+) -> Result<reqwest::header::HeaderMap>
 where
     F: FnMut(SseEvent) -> Result<Step> + Send,
 {
@@ -160,7 +179,10 @@ where
             _ = cancel.cancelled() => return Err(Error::Cancelled),
             b = resp.text() => b.unwrap_or_default(),
         };
-        return Err(Error::Status { status: status.as_u16(), body: truncate(&body, 500) });
+        return Err(Error::Status {
+            status: status.as_u16(),
+            body: truncate(&body, 500),
+        });
     }
     let headers = resp.headers().clone();
     let mut stream = resp.bytes_stream();
@@ -193,7 +215,10 @@ pub(crate) async fn get_json(rb: reqwest::RequestBuilder) -> Result<serde_json::
     let status = resp.status();
     let body = resp.text().await?;
     if !status.is_success() {
-        return Err(Error::Status { status: status.as_u16(), body: truncate(&body, 500) });
+        return Err(Error::Status {
+            status: status.as_u16(),
+            body: truncate(&body, 500),
+        });
     }
     Ok(serde_json::from_str(&body)?)
 }
@@ -207,7 +232,10 @@ pub(crate) fn truncate(s: &str, n: usize) -> String {
 }
 
 /// OpenAI-style `messages` array, optionally with a leading system prompt.
-pub(crate) fn openai_messages(system: Option<&str>, msgs: &[ChatMessage]) -> Vec<serde_json::Value> {
+pub(crate) fn openai_messages(
+    system: Option<&str>,
+    msgs: &[ChatMessage],
+) -> Vec<serde_json::Value> {
     let mut out = Vec::new();
     if let Some(s) = system.filter(|s| !s.trim().is_empty()) {
         out.push(serde_json::json!({"role": "system", "content": s}));
@@ -224,12 +252,19 @@ pub(crate) fn openai_delta(ev: &SseEvent) -> Result<Option<String>> {
     if data.is_empty() {
         return Ok(None);
     }
-    let v: serde_json::Value = serde_json::from_str(data).map_err(|e| Error::Protocol(format!("bad SSE json: {e}")))?;
+    let v: serde_json::Value =
+        serde_json::from_str(data).map_err(|e| Error::Protocol(format!("bad SSE json: {e}")))?;
     if let Some(err) = v.get("error") {
-        let msg = err.get("message").and_then(|m| m.as_str()).unwrap_or("unknown error");
+        let msg = err
+            .get("message")
+            .and_then(|m| m.as_str())
+            .unwrap_or("unknown error");
         return Err(Error::Protocol(format!("backend error: {msg}")));
     }
-    Ok(v.pointer("/choices/0/delta/content").and_then(|c| c.as_str()).filter(|s| !s.is_empty()).map(str::to_string))
+    Ok(v.pointer("/choices/0/delta/content")
+        .and_then(|c| c.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string))
 }
 
 /// Shared OpenAI-compatible streaming call (used by OpenAI, OpenClaw and Hermes adapters).
@@ -254,7 +289,10 @@ pub(crate) async fn openai_stream(
 }
 
 pub(crate) fn last_user(msgs: &[ChatMessage]) -> Result<&ChatMessage> {
-    msgs.iter().rev().find(|m| m.role == Role::User).ok_or_else(|| Error::Invalid("no user message".into()))
+    msgs.iter()
+        .rev()
+        .find(|m| m.role == Role::User)
+        .ok_or_else(|| Error::Invalid("no user message".into()))
 }
 
 #[cfg(test)]
@@ -264,11 +302,20 @@ mod tests {
 
     #[test]
     fn openai_delta_parsing() {
-        let ev = SseEvent { data: r#"{"choices":[{"delta":{"content":"Hi"}}]}"#.into(), ..Default::default() };
+        let ev = SseEvent {
+            data: r#"{"choices":[{"delta":{"content":"Hi"}}]}"#.into(),
+            ..Default::default()
+        };
         assert_eq!(openai_delta(&ev).unwrap().as_deref(), Some("Hi"));
-        let ev = SseEvent { data: r#"{"choices":[{"delta":{"role":"assistant"}}]}"#.into(), ..Default::default() };
+        let ev = SseEvent {
+            data: r#"{"choices":[{"delta":{"role":"assistant"}}]}"#.into(),
+            ..Default::default()
+        };
         assert_eq!(openai_delta(&ev).unwrap(), None);
-        let ev = SseEvent { data: r#"{"error":{"message":"boom"}}"#.into(), ..Default::default() };
+        let ev = SseEvent {
+            data: r#"{"error":{"message":"boom"}}"#.into(),
+            ..Default::default()
+        };
         assert!(openai_delta(&ev).is_err());
     }
 
@@ -276,7 +323,10 @@ mod tests {
     fn key_resolution() {
         let s = MemorySecrets::new();
         assert!(resolve_key("", &s).unwrap().is_none());
-        assert!(matches!(resolve_key("alias", &s), Err(Error::MissingSecret(_))));
+        assert!(matches!(
+            resolve_key("alias", &s),
+            Err(Error::MissingSecret(_))
+        ));
         s.set("alias", Secret::new("k"));
         assert_eq!(resolve_key("alias", &s).unwrap().unwrap().expose(), "k");
     }

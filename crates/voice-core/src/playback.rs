@@ -102,7 +102,10 @@ impl PlaybackQueue {
     /// Blocks up to `timeout` for the next chunk (platform audio thread).
     pub fn pop_timeout(&self, timeout: Duration) -> Option<AudioChunk> {
         let g = self.inner.lock().unwrap();
-        let (mut g, _) = self.cv.wait_timeout_while(g, timeout, |g| g.queue.is_empty() && !g.closed).unwrap();
+        let (mut g, _) = self
+            .cv
+            .wait_timeout_while(g, timeout, |g| g.queue.is_empty() && !g.closed)
+            .unwrap();
         g.queue.pop_front()
     }
 }
@@ -113,7 +116,15 @@ mod tests {
     use std::sync::Arc;
 
     fn chunk(seq: u32) -> AudioChunk {
-        AudioChunk { turn: 1, seq, text: format!("s{seq}"), payload: AudioPayload::PlatformTts { text: "x".into(), voice_id: String::new() } }
+        AudioChunk {
+            turn: 1,
+            seq,
+            text: format!("s{seq}"),
+            payload: AudioPayload::PlatformTts {
+                text: "x".into(),
+                voice_id: String::new(),
+            },
+        }
     }
 
     #[test]

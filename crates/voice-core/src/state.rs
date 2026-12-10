@@ -58,7 +58,11 @@ impl Default for StateMachine {
 
 impl StateMachine {
     pub fn new() -> Self {
-        StateMachine { state: VoiceState::Idle, hands_free: false, turn: 0 }
+        StateMachine {
+            state: VoiceState::Idle,
+            hands_free: false,
+            turn: 0,
+        }
     }
 
     pub fn state(&self) -> VoiceState {
@@ -112,7 +116,12 @@ impl StateMachine {
             self.turn += 1;
         }
         self.state = to;
-        Some(Transition { from, to, cancel_turn: cancel, turn: self.turn })
+        Some(Transition {
+            from,
+            to,
+            cancel_turn: cancel,
+            turn: self.turn,
+        })
     }
 
     fn rest_state_after_error(&self) -> VoiceState {
@@ -143,7 +152,10 @@ mod tests {
         m.set_hands_free(true);
         m.handle(StartListening);
         m.handle(SpeechEnded);
-        assert_eq!(m.handle(Transcribed { non_empty: false }).unwrap().to, Listening);
+        assert_eq!(
+            m.handle(Transcribed { non_empty: false }).unwrap().to,
+            Listening
+        );
         m.handle(SpeechEnded);
         m.handle(Transcribed { non_empty: true });
         assert_eq!(m.handle(ReplyDone).unwrap().to, Listening);

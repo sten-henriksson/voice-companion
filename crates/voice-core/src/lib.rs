@@ -14,6 +14,7 @@
 //! * [`pipeline`] – the orchestrator tying it all together with barge-in cancellation.
 //! * `ffi` – JNI bridge for Android (feature `android`).
 
+pub mod api;
 pub mod backend;
 pub mod chunker;
 pub mod error;

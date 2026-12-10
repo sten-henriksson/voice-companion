@@ -8,9 +8,10 @@
 
 /// Words that end with a period but do not end a sentence (lower-case, without the final dot).
 const ABBREVIATIONS: &[&str] = &[
-    "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e", "eg", "ie", "approx", "no", "fig",
-    "inc", "ltd", "co", "corp", "dept", "est", "jan", "feb", "mar", "apr", "jun", "jul", "aug", "sep", "sept", "oct",
-    "nov", "dec", "mt", "ft", "u.s", "a.m", "p.m", "cf", "al", "vol", "ca", "nr", "bl.a", "t.ex", "d.v.s", "ex",
+    "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc", "e.g", "i.e", "eg", "ie",
+    "approx", "no", "fig", "inc", "ltd", "co", "corp", "dept", "est", "jan", "feb", "mar", "apr",
+    "jun", "jul", "aug", "sep", "sept", "oct", "nov", "dec", "mt", "ft", "u.s", "a.m", "p.m", "cf",
+    "al", "vol", "ca", "nr", "bl.a", "t.ex", "d.v.s", "ex",
 ];
 
 #[derive(Debug, Clone)]
@@ -26,7 +27,11 @@ pub struct ChunkerOptions {
 
 impl Default for ChunkerOptions {
     fn default() -> Self {
-        ChunkerOptions { max_chars: 240, url_placeholder: "a link".into(), code_placeholder: None }
+        ChunkerOptions {
+            max_chars: 240,
+            url_placeholder: "a link".into(),
+            code_placeholder: None,
+        }
     }
 }
 
@@ -45,7 +50,12 @@ impl SentenceChunker {
     }
 
     pub fn with_options(opts: ChunkerOptions) -> Self {
-        SentenceChunker { opts, line: String::new(), in_code: false, emitted: 0 }
+        SentenceChunker {
+            opts,
+            line: String::new(),
+            in_code: false,
+            emitted: 0,
+        }
     }
 
     /// Drops all buffered text (barge-in).
@@ -116,7 +126,12 @@ impl SentenceChunker {
         }
         let t = self.line.trim_start();
         // Possible fence or table row: wait for the full line.
-        if t.is_empty() || "```".starts_with(t) || "~~~".starts_with(t) || Self::is_fence(t) || t.starts_with('|') {
+        if t.is_empty()
+            || "```".starts_with(t)
+            || "~~~".starts_with(t)
+            || Self::is_fence(t)
+            || t.starts_with('|')
+        {
             return;
         }
         let cleaned = clean_line(&self.line, &self.opts);
@@ -210,8 +225,13 @@ fn find_boundaries(s: &str, at_end: bool) -> Vec<usize> {
 }
 
 fn is_abbreviation(before: &str) -> bool {
-    let word = before.rsplit(|c: char| c.is_whitespace() || c == '(').next().unwrap_or("");
-    let w = word.trim_start_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+    let word = before
+        .rsplit(|c: char| c.is_whitespace() || c == '(')
+        .next()
+        .unwrap_or("");
+    let w = word
+        .trim_start_matches(|c: char| !c.is_alphanumeric())
+        .to_lowercase();
     if w.is_empty() {
         return false;
     }
@@ -227,7 +247,11 @@ pub fn clean_line(line: &str, opts: &ChunkerOptions) -> String {
     let mut t = line.trim_start();
     // Horizontal rules.
     let compact: String = t.chars().filter(|c| !c.is_whitespace()).collect();
-    if compact.len() >= 3 && (compact.chars().all(|c| c == '-') || compact.chars().all(|c| c == '*') || compact.chars().all(|c| c == '_')) {
+    if compact.len() >= 3
+        && (compact.chars().all(|c| c == '-')
+            || compact.chars().all(|c| c == '*')
+            || compact.chars().all(|c| c == '_'))
+    {
         return String::new();
     }
     // Tables.
@@ -235,8 +259,11 @@ pub fn clean_line(line: &str, opts: &ChunkerOptions) -> String {
         if compact.chars().all(|c| matches!(c, '|' | '-' | ':')) {
             return String::new();
         }
-        let cells: Vec<String> =
-            t.split('|').map(|c| clean_inline(c.trim(), opts)).filter(|c| !c.is_empty()).collect();
+        let cells: Vec<String> = t
+            .split('|')
+            .map(|c| clean_inline(c.trim(), opts))
+            .filter(|c| !c.is_empty())
+            .collect();
         return cells.join(", ");
     }
     // Block quotes (possibly nested).
@@ -292,7 +319,10 @@ pub fn clean_inline(s: &str, opts: &ChunkerOptions) -> String {
                 if let Some(close) = find_from(&chars, i + 1, ']') {
                     if chars.get(close + 1) == Some(&'(') {
                         if let Some(paren) = find_from(&chars, close + 2, ')') {
-                            out.push_str(&clean_inline(&chars[i + 1..close].iter().collect::<String>(), opts));
+                            out.push_str(&clean_inline(
+                                &chars[i + 1..close].iter().collect::<String>(),
+                                opts,
+                            ));
                             i = paren + 1;
                             continue;
                         }
@@ -312,7 +342,9 @@ pub fn clean_inline(s: &str, opts: &ChunkerOptions) -> String {
             }
             '<' => {
                 // HTML tag like <br>, </b>, <span class="x">
-                let is_tag = chars.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic() || *c == '/');
+                let is_tag = chars
+                    .get(i + 1)
+                    .is_some_and(|c| c.is_ascii_alphabetic() || *c == '/');
                 match (is_tag, find_from(&chars, i + 1, '>')) {
                     (true, Some(close)) => {
                         out.push(' ');
@@ -324,7 +356,9 @@ pub fn clean_inline(s: &str, opts: &ChunkerOptions) -> String {
                     }
                 }
             }
-            'h' if starts_with_at(&chars, i, "http://") || starts_with_at(&chars, i, "https://") => {
+            'h' if starts_with_at(&chars, i, "http://")
+                || starts_with_at(&chars, i, "https://") =>
+            {
                 let mut j = i;
                 while j < chars.len() && !chars[j].is_whitespace() {
                     j += 1;
@@ -348,7 +382,11 @@ pub fn clean_inline(s: &str, opts: &ChunkerOptions) -> String {
 }
 
 fn find_from(chars: &[char], from: usize, needle: char) -> Option<usize> {
-    chars.iter().skip(from).position(|&c| c == needle).map(|p| p + from)
+    chars
+        .iter()
+        .skip(from)
+        .position(|&c| c == needle)
+        .map(|p| p + from)
 }
 
 fn starts_with_at(chars: &[char], i: usize, pat: &str) -> bool {
@@ -378,7 +416,10 @@ mod tests {
 
     #[test]
     fn basic_sentences() {
-        assert_eq!(run(&["Hello there. How are", " you? I'm fine!"]), vec!["Hello there.", "How are you?", "I'm fine!"]);
+        assert_eq!(
+            run(&["Hello there. How are", " you? I'm fine!"]),
+            vec!["Hello there.", "How are you?", "I'm fine!"]
+        );
     }
 
     #[test]
@@ -396,13 +437,22 @@ mod tests {
             run_chars("Dr. Smith paid $3.50 for e.g. apples. Then he left."),
             vec!["Dr. Smith paid $3.50 for e.g. apples.", "Then he left."]
         );
-        assert_eq!(run_chars("J. R. R. Tolkien wrote it. Yes."), vec!["J. R. R. Tolkien wrote it.", "Yes."]);
-        assert_eq!(run_chars("Pi is 3.14159. Right?"), vec!["Pi is 3.14159.", "Right?"]);
+        assert_eq!(
+            run_chars("J. R. R. Tolkien wrote it. Yes."),
+            vec!["J. R. R. Tolkien wrote it.", "Yes."]
+        );
+        assert_eq!(
+            run_chars("Pi is 3.14159. Right?"),
+            vec!["Pi is 3.14159.", "Right?"]
+        );
     }
 
     #[test]
     fn ellipsis_and_quotes() {
-        assert_eq!(run_chars("Wait... what?! He said \"no.\" Okay."), vec!["Wait...", "what?!", "He said \"no.\"", "Okay."]);
+        assert_eq!(
+            run_chars("Wait... what?! He said \"no.\" Okay."),
+            vec!["Wait...", "what?!", "He said \"no.\"", "Okay."]
+        );
     }
 
     #[test]
@@ -410,7 +460,14 @@ mod tests {
         let md = "# Title\n\nSome **bold** and *italic* and `code` text.\n- first item\n- second _item_\n1. numbered one\n> quoted words\n";
         assert_eq!(
             run_chars(md),
-            vec!["Title", "Some bold and italic and code text.", "first item", "second item", "numbered one", "quoted words"]
+            vec![
+                "Title",
+                "Some bold and italic and code text.",
+                "first item",
+                "second item",
+                "numbered one",
+                "quoted words"
+            ]
         );
     }
 
@@ -418,7 +475,10 @@ mod tests {
     fn skips_code_blocks() {
         let md = "Here is code:\n```rust\nfn main() { println!(\"hi. there.\"); }\n```\nDone.";
         assert_eq!(run_chars(md), vec!["Here is code:", "Done."]);
-        let mut c = SentenceChunker::with_options(ChunkerOptions { code_placeholder: Some("Code omitted.".into()), ..Default::default() });
+        let mut c = SentenceChunker::with_options(ChunkerOptions {
+            code_placeholder: Some("Code omitted.".into()),
+            ..Default::default()
+        });
         let mut out = c.push(md);
         out.extend(c.finish());
         assert_eq!(out, vec!["Here is code:", "Code omitted.", "Done."]);
@@ -426,21 +486,36 @@ mod tests {
 
     #[test]
     fn links_urls_tables_rules() {
-        assert_eq!(run(&["See [the docs](https://x.y/z). Or https://example.com/a?b=c. Bye."]), vec!["See the docs.", "Or a link.", "Bye."]);
-        assert_eq!(run(&["| Name | Age |\n|---|---|\n| Bob | 3 |\n---\nEnd."]), vec!["Name, Age", "Bob, 3", "End."]);
+        assert_eq!(
+            run(&["See [the docs](https://x.y/z). Or https://example.com/a?b=c. Bye."]),
+            vec!["See the docs.", "Or a link.", "Bye."]
+        );
+        assert_eq!(
+            run(&["| Name | Age |\n|---|---|\n| Bob | 3 |\n---\nEnd."]),
+            vec!["Name, Age", "Bob, 3", "End."]
+        );
     }
 
     #[test]
     fn snake_case_and_html() {
-        assert_eq!(run(&["Use my_var here.<br>Next."]), vec!["Use my_var here.", "Next."]);
+        assert_eq!(
+            run(&["Use my_var here.<br>Next."]),
+            vec!["Use my_var here.", "Next."]
+        );
     }
 
     #[test]
     fn long_run_is_split() {
-        let mut c = SentenceChunker::with_options(ChunkerOptions { max_chars: 30, ..Default::default() });
+        let mut c = SentenceChunker::with_options(ChunkerOptions {
+            max_chars: 30,
+            ..Default::default()
+        });
         let out = c.push("this is a very long clause, which never ends and keeps going on and on");
         assert_eq!(out, vec!["this is a very long clause,"]);
-        assert_eq!(c.finish(), vec!["which never ends and keeps going on and on"]);
+        assert_eq!(
+            c.finish(),
+            vec!["which never ends and keeps going on and on"]
+        );
     }
 
     #[test]
@@ -453,7 +528,10 @@ mod tests {
 
     #[test]
     fn token_split_inside_markdown() {
-        assert_eq!(run(&["**Bo", "ld** start", ". `x", "y` end."]), vec!["Bold start.", "xy end."]);
+        assert_eq!(
+            run(&["**Bo", "ld** start", ". `x", "y` end."]),
+            vec!["Bold start.", "xy end."]
+        );
     }
 
     #[test]

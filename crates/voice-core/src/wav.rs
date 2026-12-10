@@ -41,11 +41,17 @@ pub fn decode_wav(bytes: &[u8]) -> Option<(Vec<i16>, u32)> {
                 return None;
             }
             let end = (body + len).min(bytes.len());
-            let samples: Vec<i16> = bytes[body..end].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+            let samples: Vec<i16> = bytes[body..end]
+                .chunks_exact(2)
+                .map(|c| i16::from_le_bytes([c[0], c[1]]))
+                .collect();
             let mono = if channels == 1 {
                 samples
             } else {
-                samples.chunks(channels as usize).map(|f| (f.iter().map(|&s| s as i32).sum::<i32>() / f.len() as i32) as i16).collect()
+                samples
+                    .chunks(channels as usize)
+                    .map(|f| (f.iter().map(|&s| s as i32).sum::<i32>() / f.len() as i32) as i16)
+                    .collect()
             };
             return Some((mono, rate));
         }

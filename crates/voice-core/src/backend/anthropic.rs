@@ -14,7 +14,10 @@ pub struct AnthropicBackend {
 
 impl AnthropicBackend {
     pub fn new(cfg: HttpConfig) -> Self {
-        AnthropicBackend { cfg, max_tokens: 1024 }
+        AnthropicBackend {
+            cfg,
+            max_tokens: 1024,
+        }
     }
 }
 
@@ -24,7 +27,12 @@ impl AgentBackend for AnthropicBackend {
         BackendKind::Anthropic
     }
 
-    async fn stream_chat(&self, req: &ChatRequest, sink: &UnboundedSender<String>, cancel: &CancellationToken) -> Result<ChatOutcome> {
+    async fn stream_chat(
+        &self,
+        req: &ChatRequest,
+        sink: &UnboundedSender<String>,
+        cancel: &CancellationToken,
+    ) -> Result<ChatOutcome> {
         let mut system: Vec<String> = self.cfg.system_prompt.iter().cloned().collect();
         let mut messages = Vec::new();
         for m in &req.messages {
@@ -60,7 +68,8 @@ impl AgentBackend for AnthropicBackend {
             if ev.data.trim().is_empty() {
                 return Ok(Step::Continue);
             }
-            let v: serde_json::Value = serde_json::from_str(&ev.data).map_err(|e| Error::Protocol(e.to_string()))?;
+            let v: serde_json::Value =
+                serde_json::from_str(&ev.data).map_err(|e| Error::Protocol(e.to_string()))?;
             match v.get("type").and_then(|t| t.as_str()).unwrap_or(kind) {
                 "content_block_delta" => {
                     if let Some(t) = v.pointer("/delta/text").and_then(|t| t.as_str()) {
@@ -69,7 +78,10 @@ impl AgentBackend for AnthropicBackend {
                     }
                 }
                 "error" => {
-                    let msg = v.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("unknown error");
+                    let msg = v
+                        .pointer("/error/message")
+                        .and_then(|m| m.as_str())
+                        .unwrap_or("unknown error");
                     return Err(Error::Protocol(format!("backend error: {msg}")));
                 }
                 "message_stop" => return Ok(Step::Done),
@@ -78,6 +90,9 @@ impl AgentBackend for AnthropicBackend {
             Ok(Step::Continue)
         })
         .await?;
-        Ok(ChatOutcome { text, remote_session_id: None })
+        Ok(ChatOutcome {
+            text,
+            remote_session_id: None,
+        })
     }
 }

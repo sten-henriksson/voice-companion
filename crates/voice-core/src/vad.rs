@@ -69,7 +69,10 @@ pub fn zero_crossing_rate(frame: &[i16]) -> f32 {
     if frame.len() < 2 {
         return 0.0;
     }
-    let n = frame.windows(2).filter(|w| (w[0] >= 0) != (w[1] >= 0)).count();
+    let n = frame
+        .windows(2)
+        .filter(|w| (w[0] >= 0) != (w[1] >= 0))
+        .count();
     n as f32 / (frame.len() - 1) as f32
 }
 
@@ -82,7 +85,10 @@ pub struct Vad {
 
 impl Vad {
     pub fn new(cfg: VadConfig) -> Self {
-        Vad { noise_floor_db: cfg.min_energy_db, cfg }
+        Vad {
+            noise_floor_db: cfg.min_energy_db,
+            cfg,
+        }
     }
 
     pub fn config(&self) -> &VadConfig {
@@ -189,7 +195,8 @@ impl Endpointer {
             } else {
                 self.utterance.extend_from_slice(&frame);
                 self.silence_run = if speech { 0 } else { self.silence_run + 1 };
-                let too_long = self.utterance.len() >= cfg.sample_rate as usize * cfg.max_utterance_ms as usize / 1000;
+                let too_long = self.utterance.len()
+                    >= cfg.sample_rate as usize * cfg.max_utterance_ms as usize / 1000;
                 if self.silence_run >= cfg.frames(cfg.end_silence_ms) || too_long {
                     let utt = std::mem::take(&mut self.utterance);
                     events.push(VadEvent::SpeechEnd(trim_silence(&utt, &cfg).to_vec()));
@@ -265,7 +272,10 @@ pub(crate) mod testsig {
     pub fn tone(ms: u32, freq: f32, amp: f32, rate: u32) -> Vec<i16> {
         let n = (rate * ms / 1000) as usize;
         (0..n)
-            .map(|i| ((i as f32 * freq * 2.0 * std::f32::consts::PI / rate as f32).sin() * amp * 32767.0) as i16)
+            .map(|i| {
+                ((i as f32 * freq * 2.0 * std::f32::consts::PI / rate as f32).sin() * amp * 32767.0)
+                    as i16
+            })
             .collect()
     }
     pub fn noise(ms: u32, amp: f32, rate: u32, seed: u32) -> Vec<i16> {
@@ -371,7 +381,10 @@ mod tests {
 
     #[test]
     fn max_utterance_forces_end() {
-        let cfg = VadConfig { max_utterance_ms: 1000, ..Default::default() };
+        let cfg = VadConfig {
+            max_utterance_ms: 1000,
+            ..Default::default()
+        };
         let mut ep = Endpointer::new(cfg);
         let ev = ep.push(&tone(2500, 200.0, 0.3, 16000));
         assert!(ev.iter().any(|e| matches!(e, VadEvent::SpeechEnd(_))));

@@ -49,7 +49,10 @@ impl MemorySecrets {
         Self::default()
     }
     pub fn set(&self, key_ref: &str, value: Secret) {
-        self.inner.write().unwrap().insert(key_ref.to_string(), value);
+        self.inner
+            .write()
+            .unwrap()
+            .insert(key_ref.to_string(), value);
     }
     pub fn remove(&self, key_ref: &str) {
         self.inner.write().unwrap().remove(key_ref);

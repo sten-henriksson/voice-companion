@@ -40,7 +40,12 @@ impl AgentBackend for OpenClawBackend {
         BackendKind::OpenClaw
     }
 
-    async fn stream_chat(&self, req: &ChatRequest, sink: &UnboundedSender<String>, cancel: &CancellationToken) -> Result<ChatOutcome> {
+    async fn stream_chat(
+        &self,
+        req: &ChatRequest,
+        sink: &UnboundedSender<String>,
+        cancel: &CancellationToken,
+    ) -> Result<ChatOutcome> {
         let session_key = req
             .remote_session_id
             .clone()
@@ -62,6 +67,9 @@ impl AgentBackend for OpenClawBackend {
             rb = rb.bearer_auth(k.expose());
         }
         let (text, _) = openai_stream(rb, sink, cancel).await?;
-        Ok(ChatOutcome { text, remote_session_id: Some(session_key) })
+        Ok(ChatOutcome {
+            text,
+            remote_session_id: Some(session_key),
+        })
     }
 }
