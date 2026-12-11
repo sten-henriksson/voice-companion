@@ -79,8 +79,10 @@ fun VoiceScreen(controller: VoiceController, onProfiles: () -> Unit, onHistory: 
         topBar = {
             TopAppBar(
                 title = {
-                    Box {
-                        TextButton(onClick = { menu = true }) { Text(active?.name ?: "Add a profile") }
+                    if (profiles.isEmpty()) {
+                        TextButton(onClick = onProfiles) { Text("Add a profile") }
+                    } else Box {
+                        TextButton(onClick = { menu = true }) { Text(active?.name ?: "Choose a profile") }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             profiles.forEach { p ->
                                 DropdownMenuItem(text = { Text("${p.name} · ${p.kind.label}") }, onClick = { menu = false; controller.selectProfile(p.id) })
