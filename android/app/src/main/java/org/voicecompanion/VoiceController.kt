@@ -132,15 +132,47 @@ class VoiceController(private val context: Context, val core: CoreClient, privat
 
     // ---- user actions -------------------------------------------------------------------
 
-    /** Push-to-talk press / headset button / orb tap. */
-    fun talk() {
-        if (!sessionStarted && !ensureSession()) return
-        startService()
-        runCatching { core.startListening() }.onFailure { report(it) }
+    /**
+     * Push-to-talk press / headset button / orb tap / assistant invocation. Returns false when the
+     * turn could not start (no profile, or Android refused the microphone foreground service).
+     */
+    fun talk(): Boolean {
+        if (!sessionStarted && !ensureSession()) return false
+        if (!startService()) return false
+        return runCatching { core.startListening() }.onFailure { report(it) }.isSuccess
     }
 
-    /** Push-to-talk release. */
-    fun release() = runCatching { core.endOfSpeech() }.onFailure { report(it) }
+    val hasProfile: Boolean get() = _active.value != null
+
+    fun reportMessage(message: String) {
+        Log.w(TAG, message)
+        _error.value = message
+    }
+
+    /** The active profile transcribes with Android's SpeechRecognizer instead of raw mic PCM. */
+    val usesOnDeviceStt: Boolean get() = _active.value?.sttProvider == ON_DEVICE_STT
+
+    /**
+     * Set by AudioSessionService: finalizes the running SpeechRecognizer (stopListening → onResults).
+     * Returns false when no recognizer is running.
+     */
+    @Volatile var onDeviceEndOfSpeech: (() -> Boolean)? = null
+
+    /**
+     * Push-to-talk release. Raw-mic STT flushes the core's VAD endpointer. With on-device STT that
+     * buffer is always empty (the recognizer owns the mic), so flushing it would end the turn as
+     * "nothing said" and cancel the recognizer — throwing away what the user just said. Instead the
+     * recognizer is asked to finalize and its result arrives through [submitTranscript].
+     */
+    fun release() {
+        if (usesOnDeviceStt) {
+            if (_state.value != VoiceState.LISTENING) return
+            val finalizing = onDeviceEndOfSpeech?.invoke() ?: false
+            if (!finalizing) stop()
+            return
+        }
+        runCatching { core.endOfSpeech() }.onFailure { report(it) }
+    }
 
     fun bargeIn() = runCatching { core.bargeIn() }.onFailure { report(it) }
 
@@ -236,12 +268,26 @@ class VoiceController(private val context: Context, val core: CoreClient, privat
 
     fun networkChanged() = runCatching { if (sessionStarted) core.networkChanged() }
 
-    private fun startService() {
+    /**
+     * Starts the microphone/media foreground service. Android 12+ refuses this from the background
+     * (ForegroundServiceStartNotAllowedException is an IllegalStateException; Android 14+ may throw
+     * SecurityException for the microphone type) — surface that instead of crashing.
+     */
+    private fun startService(): Boolean = try {
         ContextCompat.startForegroundService(context, Intent(context, AudioSessionService::class.java))
+        true
+    } catch (e: IllegalStateException) {
+        reportMessage(FGS_BLOCKED)
+        false
+    } catch (e: SecurityException) {
+        reportMessage(FGS_BLOCKED)
+        false
     }
 
     companion object {
         private const val TAG = "VoiceController"
+        const val ON_DEVICE_STT = "on_device"
+        const val FGS_BLOCKED = "Android blocked the microphone while Voice Companion was in the background. Open the app or invoke it as your assistant."
         @Volatile private var instance: VoiceController? = null
 
         fun get(context: Context): VoiceController = instance ?: synchronized(this) {

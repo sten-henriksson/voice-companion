@@ -38,3 +38,7 @@ secrets*.json
 # Editors / OS
 .vscode/
 .DS_Store
+
+# Kotlin compiler daemon state
+android/.kotlin/
+.kotlin/

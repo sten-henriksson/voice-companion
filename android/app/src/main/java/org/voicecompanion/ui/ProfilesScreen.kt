@@ -95,6 +95,7 @@ fun ProfilesScreen(controller: VoiceController, onBack: () -> Unit, onEdit: (Pro
                         Icon(Icons.Filled.Add, null)
                         Text("Add profile", Modifier.padding(start = 8.dp))
                     }
+                    AssistantSetupCard(Modifier.padding(top = 32.dp))
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,6 +113,7 @@ fun ProfilesScreen(controller: VoiceController, onBack: () -> Unit, onEdit: (Pro
                             }
                         }
                     }
+                    item(key = "assistant-setup") { AssistantSetupCard(Modifier.padding(top = 8.dp, bottom = 88.dp)) }
                 }
             }
         }

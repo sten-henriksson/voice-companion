@@ -83,6 +83,14 @@ class ControllerTest {
     }
 
     @Test
+    fun talkWithoutProfileFailsCleanly() {
+        val c = controller()
+        assertTrue(!c.hasProfile)
+        assertTrue(!c.talk())
+        assertEquals("Add a profile first", c.error.value)
+    }
+
+    @Test
     fun coreErrorsAreReported() {
         val fake = FakeCore()
         val c = controller(fake)

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Default digital assistant metadata (android.voice_interaction). recognitionService must be set:
+     Android 10/11 require a valid RecognitionService, newer releases reject a missing one. -->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="org.voicecompanion.assist.VoiceCompanionSessionService"
+    android:recognitionService="org.voicecompanion.assist.VoiceCompanionRecognitionService"
+    android:settingsActivity="org.voicecompanion.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

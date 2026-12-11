@@ -1,5 +1,6 @@
 package org.voicecompanion.ui
 
+import android.os.SystemClock
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -47,6 +48,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -107,10 +109,28 @@ fun VoiceScreen(controller: VoiceController, onProfiles: () -> Unit, onHistory: 
                 state = state,
                 level = level,
                 modifier = Modifier.size(180.dp),
-                onPress = { if (state.busy) controller.bargeIn() else if (state == VoiceState.IDLE) controller.talk() },
-                onRelease = { if (!handsFree && state == VoiceState.LISTENING) controller.release() },
+                // Read the controller's live flows, not the composition snapshot: the press itself
+                // changes the state before the release handler runs.
+                onPress = {
+                    val pressedIn = controller.state.value
+                    when (PushToTalk.onPress(pressedIn)) {
+                        PushToTalk.PressAction.TALK -> { controller.clearError(); controller.talk() }
+                        PushToTalk.PressAction.BARGE_IN -> controller.bargeIn()
+                        PushToTalk.PressAction.NONE -> {}
+                    }
+                    pressedIn
+                },
+                onRelease = { pressedIn, heldMs ->
+                    if (PushToTalk.endOnRelease(pressedIn, controller.state.value, heldMs, controller.handsFree.value)) controller.release()
+                },
             )
-            Text(if (state.busy) "${state.label} — tap to interrupt" else if (state == VoiceState.IDLE && !handsFree) "Hold to talk" else state.label,
+            Text(
+                when {
+                    state.busy -> "${state.label} — tap to interrupt"
+                    state == VoiceState.IDLE && !handsFree -> "Hold to talk · tap for hands-off"
+                    state == VoiceState.LISTENING && !handsFree -> "Listening — release or tap to send"
+                    else -> state.label
+                },
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 Text("Hands-free")
@@ -169,8 +189,22 @@ private fun TextInput(onSend: (String) -> Unit) {
 }
 
 /** Animated orb: breathes when idle, follows mic level when listening, pulses when busy. */
+/**
+ * [onPress] runs when the finger goes down and returns the state it was pressed in; [onRelease]
+ * gets that state and the hold duration. The gesture detector is keyed on Unit (callbacks read via
+ * rememberUpdatedState): keying it on the state restarted it mid-press — pressing flips IDLE →
+ * LISTENING, which cancelled the hold and fired the release immediately (the on/off glitch).
+ */
 @Composable
-fun VoiceOrb(state: VoiceState, level: Float, modifier: Modifier, onPress: () -> Unit, onRelease: () -> Unit) {
+fun VoiceOrb(
+    state: VoiceState,
+    level: Float,
+    modifier: Modifier,
+    onPress: () -> VoiceState,
+    onRelease: (pressedIn: VoiceState, heldMs: Long) -> Unit,
+) {
+    val currentOnPress by rememberUpdatedState(onPress)
+    val currentOnRelease by rememberUpdatedState(onRelease)
     val infinite = rememberInfiniteTransition(label = "orb")
     val pulse by infinite.animateFloat(
         initialValue = 0.92f, targetValue = 1.06f,
@@ -187,11 +221,13 @@ fun VoiceOrb(state: VoiceState, level: Float, modifier: Modifier, onPress: () ->
     Box(
         modifier
             .semantics { contentDescription = "Voice button, ${state.label}" }
-            .pointerInput(state) {
+            .pointerInput(Unit) {
                 detectTapGestures(onPress = {
-                    onPress()
+                    val down = SystemClock.uptimeMillis()
+                    val pressedIn = currentOnPress()
+                    // Released, or cancelled (finger slid off): both end a push-to-talk hold.
                     tryAwaitRelease()
-                    onRelease()
+                    currentOnRelease(pressedIn, SystemClock.uptimeMillis() - down)
                 })
             },
         contentAlignment = Alignment.Center,

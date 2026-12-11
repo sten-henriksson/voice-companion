@@ -3,4 +3,9 @@
     <string name="app_name">Voice Companion</string>
     <string name="channel_name">Voice session</string>
     <string name="stop">Stop</string>
+    <string name="assist_talk">Talk</string>
+    <string name="assist_done">Done</string>
+    <string name="assist_interrupt">Interrupt</string>
+    <string name="assist_hide">Hide</string>
+    <string name="assist_open_app">Open app</string>
 </resources>
